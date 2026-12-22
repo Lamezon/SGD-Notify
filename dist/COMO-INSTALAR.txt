@@ -1,0 +1,38 @@
+==========================================================
+  SGD MONITOR (v2.3.1) — COMO INSTALAR NO CHROME / EDGE
+==========================================================
+
+1. EXTRAIR O ARQUIVO
+   - Clique com o botão direito em "sgd-monitor-v2.3.1.zip"
+     e escolha "Extrair Tudo...".
+   - Salve a pasta extraída em um local fixo do seu computador
+     (por exemplo: C:\SGD-Monitor ou Documentos\SGD-Monitor).
+   - IMPORTANTE: não apague essa pasta depois, pois o navegador
+     lê a extensão diretamente dela.
+
+2. INSTALAR NO NAVEGADOR
+   - No Google Chrome, digite na barra de endereço:
+       chrome://extensions
+     (No Microsoft Edge: edge://extensions)
+   - Ative a opção "Modo do desenvolvedor" (canto superior direito).
+   - Clique em "Carregar sem compactação".
+   - Selecione a pasta que você extraiu (a pasta que contém o
+     arquivo "manifest.json").
+
+3. FIXAR NA BARRA E CONFIGURAR
+   - Clique no ícone de quebra-cabeça (Extensões) ao lado da
+     barra de endereços e clique no alfinete ao lado de
+     "SGD Monitor" para deixá-lo visível.
+   - Clique no ícone do SGD Monitor, escolha as classificações
+     do seu setor e clique em "Começar a monitorar".
+   - Mantenha uma aba do SGD aberta e logada para receber os
+     alertas automaticamente.
+
+----------------------------------------------------------
+COMO ATUALIZAR PARA UMA NOVA VERSÃO NO FUTURO
+----------------------------------------------------------
+1. Extraia o novo .zip substituindo os arquivos dentro da
+   mesma pasta (ex.: C:\SGD-Monitor).
+2. Abra chrome://extensions e clique no botão de atualizar
+   (ícone de seta circular) no cartão do SGD Monitor.
+3. Atualize a aba do SGD (F5). Suas configurações serão mantidas.

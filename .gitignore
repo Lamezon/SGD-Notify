@@ -1,0 +1,8 @@
+HTML do SGD/
+*.har
+*.rar
+Guia_Migracao_JB_para_Dominio.pdf
+.DS_Store
+Thumbs.db
+*.log
+node_modules/

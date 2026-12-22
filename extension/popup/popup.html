@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SGD Monitor</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>SGD Monitor</h1>
+          <div class="status-line">
+            <span id="statusDot" class="status-dot idle"></span>
+            <span id="statusText">Carregando…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="switch" title="Ativar ou pausar monitoramento automático">
+          <input type="checkbox" id="toggleEnabled" />
+          <span class="switch-track"></span>
+        </label>
+
+        <div class="dnd-wrap">
+          <button id="btnDnd" type="button" class="btn-icon" title="Não Perturbe (Silenciar alertas)" aria-label="Não Perturbe" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              <path d="M18.63 13A17.89 17.89 0 0 1 18 8" />
+              <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14" />
+              <path d="M18 8a6 6 0 0 0-9.33-5" />
+              <line x1="2" y1="2" x2="22" y2="22" />
+            </svg>
+          </button>
+          <div id="dndMenu" class="dnd-menu hidden" role="menu">
+            <div class="dnd-menu-title">Silenciar alertas</div>
+            <button type="button" class="dnd-opt" data-dnd="30">Por 30 minutos</button>
+            <button type="button" class="dnd-opt" data-dnd="60">Por 1 hora</button>
+            <button type="button" class="dnd-opt" data-dnd="end_of_day">Até o fim do dia</button>
+            <button type="button" id="btnDndOff" class="dnd-opt active-off hidden" data-dnd="0">Reativar alertas agora</button>
+          </div>
+        </div>
+
+        <button id="btnRefresh" type="button" class="btn-icon" title="Verificar SGD agora" aria-label="Verificar SGD agora">
+          <svg class="icon-refresh" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+
+        <button id="btnOpenSgd" type="button" class="btn-icon" title="Abrir lista de SSCs no SGD" aria-label="Abrir SGD">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ONBOARDING (FIRST RUN ONLY) -->
+    <section id="onboardingView" class="onboarding hidden">
+      <div class="onb-card">
+        <div class="onb-header">
+          <h2>Configure o seu setor</h2>
+          <p class="onb-sub">
+            Selecione apenas as classificações que você acompanha no SGD para começar sem ruído.
+          </p>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label">Classificações monitoradas</span>
+          <div id="onbClassCheckboxes" class="checkbox-grid"></div>
+        </div>
+
+        <label class="field-group">
+          <span class="field-label">Situação inicial</span>
+          <select id="onbSituacao" class="select-input">
+            <option value="__nao_concluidas__" selected>Não Concluídas (recomendado)</option>
+            <option value="-1">Pendentes</option>
+            <option value="0">Todas</option>
+          </select>
+        </label>
+
+        <div id="onbError" class="feedback error hidden"></div>
+
+        <div class="onb-actions">
+          <button id="btnOnbStart" type="button" class="btn-primary">Começar a monitorar</button>
+          <button id="btnOnbImport" type="button" class="btn-secondary">Importar perfil</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN CONTENT -->
+    <div id="mainView" class="main-view">
+      <div id="banner" class="banner hidden" role="alert">
+        <div class="banner-body">
+          <strong id="bannerTitle">Atenção</strong>
+          <p id="bannerMessage"></p>
+        </div>
+        <button id="btnBannerAction" type="button" class="btn-banner">Abrir SGD</button>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="list" role="tab" aria-selected="true" type="button">
+          Solicitações <span id="tabListCount" class="tab-count">0</span>
+        </button>
+        <button class="tab" data-tab="alerts" role="tab" aria-selected="false" type="button">
+          Alertas <span id="tabAlertsCount" class="tab-count muted">0</span>
+        </button>
+        <button class="tab" data-tab="settings" role="tab" aria-selected="false" type="button">
+          Configurações
+        </button>
+      </nav>
+
+      <!-- TAB 1: SOLICITAÇÕES -->
+      <section id="panel-list" class="panel active" role="tabpanel">
+        <div class="filters-bar">
+          <div class="pills-row">
+            <div id="classPills" class="pills"></div>
+            <button
+              id="btnToggleClassPicker"
+              type="button"
+              class="btn-picker"
+              aria-expanded="false"
+              title="Escolher quais classificações monitorar"
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+              </svg>
+              <span>Editar</span>
+            </button>
+          </div>
+
+          <div id="inlineClassPicker" class="inline-picker hidden">
+            <div class="inline-picker-head">
+              <span>Classificações monitoradas</span>
+              <div class="picker-links">
+                <button id="btnInlineSelectAll" type="button" class="link-btn">Todas</button>
+                <button id="btnInlineClearAll" type="button" class="link-btn">Limpar</button>
+              </div>
+            </div>
+            <div id="inlineClassCheckboxes" class="checkbox-grid compact"></div>
+            <div class="inline-picker-foot">
+              <span id="inlinePickerError" class="inline-err hidden"></span>
+              <button id="btnInlineApply" type="button" class="btn-primary small">Aplicar</button>
+            </div>
+          </div>
+
+          <div class="search-row">
+            <div class="search-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                id="searchInput"
+                type="search"
+                class="search-input"
+                placeholder="Buscar #número, assunto, módulo… (Enter abre)"
+              />
+            </div>
+            <select id="selectModulo" class="mod-select" title="Filtrar por módulo" aria-label="Filtrar por módulo">
+              <option value="all">Todos módulos</option>
+            </select>
+          </div>
+
+          <div class="quick-filters">
+            <label class="qf-pill qf-novo" title="Recém-criadas ou com último trâmite do cliente há até 5 minutos">
+              <input type="checkbox" id="filterNovos" />
+              <span>Novos</span>
+              <span id="novosCount" class="qf-num hidden">0</span>
+            </label>
+            <label class="qf-pill qf-minhas" title="Mostrar apenas solicitações atribuídas a você">
+              <input type="checkbox" id="filterMinhas" />
+              <span>Minhas</span>
+              <span id="minhasCount" class="qf-num hidden">0</span>
+            </label>
+            <label class="qf-pill qf-unassigned" title="Mostrar apenas solicitações sem responsável atribuído">
+              <input type="checkbox" id="filterUnassigned" />
+              <span>Sem resp.</span>
+              <span id="unassignedCount" class="qf-num hidden">0</span>
+            </label>
+            <label class="qf-pill qf-sla" title="Solicitações aguardando ação acima do SLA configurado">
+              <input type="checkbox" id="filterSla" />
+              <span>SLA</span>
+              <span id="slaCount" class="qf-num hidden">0</span>
+            </label>
+            <select id="selectSort" class="sort-select" title="Ordenar solicitações" aria-label="Ordenar solicitações">
+              <option value="recent">Recentes</option>
+              <option value="oldest">Antigas</option>
+              <option value="critical">Críticas</option>
+            </select>
+          </div>
+        </div>
+
+        <details id="queueSummary" class="queue-summary hidden">
+          <summary id="queueSummaryHead" class="queue-summary-head">Resumo da fila</summary>
+          <div id="queueSummaryBody" class="queue-summary-body"></div>
+        </details>
+
+        <div id="itemsList" class="rows-container"></div>
+      </section>
+
+      <!-- TAB 2: ALERTAS -->
+      <section id="panel-alerts" class="panel" role="tabpanel">
+        <div class="alerts-toolbar">
+          <span id="alertsSummary" class="muted-text">Histórico recente</span>
+          <div class="toolbar-btns">
+            <button id="btnMarkAllRead" type="button" class="btn-ghost">Marcar lidas</button>
+            <button id="btnClearAlerts" type="button" class="btn-ghost danger">Limpar</button>
+          </div>
+        </div>
+        <div id="alertsList" class="rows-container"></div>
+      </section>
+
+      <!-- TAB 3: CONFIGURAÇÕES (ORGANIZED INTO 3 CLEAN SUB-TABS + STICKY ACTION BAR) -->
+      <section id="panel-settings" class="panel" role="tabpanel">
+        <div class="subtabs" role="tablist">
+          <button type="button" class="subtab active" data-subtab="filters" aria-selected="true">Filtros</button>
+          <button type="button" class="subtab" data-subtab="alerts" aria-selected="false">Alertas &amp; Horário</button>
+          <button type="button" class="subtab" data-subtab="visual" aria-selected="false">Visual &amp; Perfil</button>
+        </div>
+
+        <form id="settingsForm" class="settings-shell">
+          <div class="settings-scroll">
+            <!-- SUB-TAB 1: FILTROS -->
+            <div id="subpanel-filters" class="subpanel active">
+              <div class="field-group">
+                <div class="field-label-row">
+                  <span class="field-label">Classificações monitoradas</span>
+                  <div class="picker-links">
+                    <button id="btnSettingsSelectAll" type="button" class="link-btn">Marcar todas</button>
+                    <button id="btnSettingsClearAll" type="button" class="link-btn">Limpar</button>
+                  </div>
+                </div>
+                <div id="classCheckboxes" class="checkbox-grid"></div>
+              </div>
+
+              <div class="field-group">
+                <div class="field-label-row">
+                  <span class="field-label">
+                    Situações no SGD <span id="situacoesCount" class="label-badge">Não Concluídas</span>
+                  </span>
+                  <div class="picker-links">
+                    <button id="btnSitTodas" type="button" class="link-btn">Todas</button>
+                    <button id="btnSitLimpar" type="button" class="link-btn">Limpar</button>
+                  </div>
+                </div>
+                <div class="search-wrap compact">
+                  <svg class="search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    id="situacaoSearch"
+                    type="search"
+                    class="search-input"
+                    placeholder="Filtrar situações…"
+                  />
+                </div>
+                <div id="situacaoCheckboxes" class="situacao-list"></div>
+              </div>
+
+              <div class="field-row">
+                <label class="field-group">
+                  <span class="field-label">Responsável no SGD</span>
+                  <select id="selectResponsavel" class="select-input"></select>
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Atualizar a cada</span>
+                  <select id="selectInterval" class="select-input">
+                    <option value="1">1 minuto</option>
+                    <option value="2">2 minutos</option>
+                    <option value="3">3 minutos</option>
+                    <option value="5">5 minutos</option>
+                    <option value="10">10 minutos</option>
+                    <option value="15">15 minutos</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field-group">
+                <span class="field-label">Período de busca no SGD (Não Concluídas / Todas)</span>
+                <select id="selectPeriodoDias" class="select-input">
+                  <option value="90">Últimos 90 dias (padrão do SGD)</option>
+                  <option value="180">Últimos 180 dias (6 meses)</option>
+                  <option value="365">Último ano (365 dias)</option>
+                  <option value="0">Sem limite de data</option>
+                </select>
+              </label>
+
+              <div class="setting-list">
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Ignorar concluídas e canceladas</span>
+                    <span class="setting-desc">Oculta sempre atendimentos encerrados ou prescritos</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkExcluirConcluidas" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Ignorar pendentes na Domínio / Suporte</span>
+                    <span class="setting-desc">Oculta Pendente Domínio, Suporte Nível 1/2 e Aguardando Versão</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkExcluirPendentesDominio" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+
+              <div id="rateLimitTip" class="rate-tip hidden">
+                Muitas classificações com intervalo curto aumentam o risco de Erro 429 no SGD. Prefira 2–5 min ou apenas as do seu setor.
+              </div>
+            </div>
+
+            <!-- SUB-TAB 2: ALERTAS & HORÁRIO -->
+            <div id="subpanel-alerts" class="subpanel">
+              <label class="field-group">
+                <span class="field-label">Quem dispara notificação</span>
+                <select id="selectNotifScope" class="select-input">
+                  <option value="all">Todas as solicitações das classificações</option>
+                  <option value="unassigned_or_mine">Apenas Sem responsável ou Minhas</option>
+                  <option value="mine">Apenas atribuídas a mim</option>
+                </select>
+              </label>
+
+              <div class="setting-list">
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Atribuída a mim</span>
+                    <span class="setting-desc">Avisa quando uma solicitação do setor passa para o seu nome</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkNotificarAtribuida" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Mudança entre classificações</span>
+                    <span class="setting-desc">Avisa quando um chamado muda entre suas classificações monitoradas</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkNotificarMovidas" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Alerta sonoro</span>
+                    <span class="setting-desc">Reproduz um som discreto junto com a notificação</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkSomAtivo" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Pausar com PC ocioso / bloqueado</span>
+                    <span class="setting-desc">Economiza requisições e evita renovações de WAF/429 fora da mesa</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkPausarOcioso" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field-group">
+                  <span class="field-label">SLA Atenção (horas)</span>
+                  <input id="inputSlaWarn" type="number" min="0" max="168" class="select-input" value="2" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">SLA Urgente (horas)</span>
+                  <input id="inputSlaCrit" type="number" min="0" max="720" class="select-input" value="24" />
+                </label>
+              </div>
+
+              <div class="setting-list">
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Horário comercial</span>
+                    <span class="setting-desc">Fora desse período, o monitor não consulta automaticamente</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkHorarioAtivo" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <div id="scheduleFields" class="schedule-fields hidden">
+                  <div class="field-row">
+                    <label class="field-group">
+                      <span class="field-label">Início</span>
+                      <input id="inputHorarioInicio" type="time" class="select-input" value="08:00" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Fim</span>
+                      <input id="inputHorarioFim" type="time" class="select-input" value="18:00" />
+                    </label>
+                  </div>
+                  <div id="daysButtons" class="days-row"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-TAB 3: VISUAL & PERFIL -->
+            <div id="subpanel-visual" class="subpanel">
+              <div class="field-row">
+                <label class="field-group">
+                  <span class="field-label">Tema</span>
+                  <select id="selectTema" class="select-input">
+                    <option value="auto">Automático</option>
+                    <option value="light">Claro</option>
+                    <option value="dark">Escuro</option>
+                  </select>
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Fechar toast lateral</span>
+                  <select id="selectToastAutoClose" class="select-input">
+                    <option value="0">Apenas no botão X</option>
+                    <option value="10">Após 10 segundos</option>
+                    <option value="20">Após 20 segundos</option>
+                    <option value="30">Após 30 segundos</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="setting-list">
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Botão flutuante no SGD</span>
+                    <span class="setting-desc">Sininho acima do robozinho com as notificações recebidas</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkBotaoFlutuante" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="setting-row">
+                  <div class="setting-copy">
+                    <span class="setting-title">Notificações laterais no SGD</span>
+                    <span class="setting-desc">Exibe até 3 avisos flutuantes no canto direito da tela</span>
+                  </div>
+                  <span class="switch small">
+                    <input type="checkbox" id="checkToastsLaterais" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Perfis rápidos (troca em 1 clique)</span>
+                <div class="profile-save-row">
+                  <input
+                    id="inputProfileName"
+                    type="text"
+                    class="select-input"
+                    maxlength="32"
+                    placeholder="Ex.: Plantão, Só minhas…"
+                  />
+                  <button type="button" id="btnSaveProfile" class="btn-secondary">Salvar atual</button>
+                </div>
+                <div id="savedProfilesList" class="saved-profiles"></div>
+              </div>
+
+              <div id="mutedSummaryRow" class="muted-summary-row hidden">
+                <span id="mutedSummaryText" class="muted-text"></span>
+                <button type="button" id="btnClearMuted" class="btn-ghost">Reativar todos</button>
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Perfil do setor (compartilhar com a equipe)</span>
+                <div class="profile-actions">
+                  <button type="button" id="btnExportProfile" class="btn-secondary full">Exportar .json</button>
+                  <button type="button" id="btnImportProfile" class="btn-secondary full">Importar .json</button>
+                </div>
+              </div>
+
+              <details class="diag-box">
+                <summary>Diagnóstico da última consulta</summary>
+                <pre id="diagOutput" class="diag-pre">Nenhuma consulta executada ainda.</pre>
+                <button type="button" id="btnCopyDiag" class="btn-ghost">Copiar diagnóstico</button>
+              </details>
+
+              <button type="button" id="btnCheckUpdates" class="btn-secondary full">Verificar atualizações</button>
+            </div>
+          </div>
+
+          <div class="settings-sticky-bar">
+            <div id="settingsFeedback" class="feedback hidden"></div>
+            <div class="settings-actions">
+              <button type="submit" id="btnSaveSettings" class="btn-primary">Salvar configurações</button>
+              <button type="button" id="btnTestNotif" class="btn-secondary">Testar alerta</button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
+
+    <footer class="footer">
+      <span id="footerInfo">Pronto</span>
+      <div class="footer-right">
+        <button id="btnUpdateBadge" type="button" class="footer-update hidden"></button>
+        <span id="footerVer" class="footer-ver"></span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
